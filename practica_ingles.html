@@ -5214,8 +5214,14 @@ function checkWrite(tid) {
   if (!input || btn.disabled) return;
   input.disabled = true; btn.disabled = true;
   var val = input.value.trim().toLowerCase();
-  var target = ex.word.toLowerCase();
-  var correct = val === target || target.startsWith(val) && val.length >= target.length - 2;
+  var norm = function(s){ return s.toLowerCase().replace(/\s+/g,' ').trim(); };
+  var variants = [norm(ex.word)];
+  var noPar = norm(ex.word.replace(/\([^)]*\)/g,''));
+  if (noPar) variants.push(noPar);
+  (ex.word.match(/\(([^)]*)\)/g) || []).forEach(function(m){ variants.push(norm(m.slice(1,-1))); });
+  ex.word.split('/').forEach(function(p){ var q = norm(p.replace(/\([^)]*\)/g,'')); if (q) variants.push(q); });
+  val = norm(val);
+  var correct = variants.some(function(target){ return val === target || (target.startsWith(val) && val.length >= target.length - 2 && val.length > 0); });
   if (correct) d.correct++;
   d.answered++;
   var fb = document.getElementById('trainer_fb_' + tid);
