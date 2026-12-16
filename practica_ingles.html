@@ -5067,6 +5067,29 @@ function wordVariants(w) {
   });
   return out.filter(function(v, i, a){ return v && a.indexOf(v) === i; }).sort(function(a, b){ return b.length - a.length; });
 }
+function _plain(s) { return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+function _lev(a, b) {
+  var m = [], i, j;
+  for (i = 0; i <= a.length; i++) { m[i] = [i]; }
+  for (j = 1; j <= b.length; j++) { m[0][j] = j; }
+  for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++)
+    m[i][j] = Math.min(m[i-1][j] + 1, m[i][j-1] + 1, m[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return m[a.length][b.length];
+}
+function hideCognates(t, hideWord) {
+  var eng = [];
+  wordVariants(hideWord).forEach(function(v) {
+    _plain(v).split(/[^a-z]+/).forEach(function(w) { if (w.length >= 4 && eng.indexOf(w) < 0) eng.push(w); });
+  });
+  return t.replace(/[A-Za-z\u00C0-\u017F]{5,}/g, function(tok) {
+    var a = _plain(tok);
+    for (var i = 0; i < eng.length; i++) {
+      var b = eng[i];
+      if (1 - _lev(a, b) / Math.max(a.length, b.length) >= 0.7) return '___';
+    }
+    return tok;
+  });
+}
 function getShortMeaning(es, hideWord) {
   var t = es.replace(/^Traducción:\s*/i,'').replace(/^Ejemplo:[^|]+\|\s*/i,'');
   t = t.split('|')[0].replace(/\[stated\]/g,'').trim();
@@ -5080,7 +5103,8 @@ function getShortMeaning(es, hideWord) {
       // Replace it standalone too
       t = t.replace(new RegExp('(^|[^A-Za-z\u00C0-\u017F])'+esc+'(?![A-Za-z\u00C0-\u017F])','gi'),'$1___');
     });
-    t = t.replace(/^(\s*___\s*[;,:\u2014\-]\s*)+/, '').trim();
+    t = hideCognates(t, hideWord);
+    t = t.replace(/^(\s*___\s*[;,:\/\u2014\-]\s*)+/, '').replace(/(\s*[;,\/]\s*___)+\s*$/, '').trim();
   }
   t = t.trim().replace(/[,;\s\u2014\-]+$/, '');
   if (t.length > 95) t = t.substring(0,95) + '…';
