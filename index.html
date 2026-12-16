@@ -5046,20 +5046,33 @@ function fcMove(tid, dir) {
 // ── Vocabulary Trainer ──
 var trainerData = {};
 
+function wordVariants(w) {
+  var out = [];
+  var base = w.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  if (base) out.push(base);
+  (w.match(/\(([^)]*)\)/g) || []).forEach(function(m){ out.push(m.slice(1,-1).trim()); });
+  w.split('/').forEach(function(x){ x = x.replace(/\([^)]*\)/g, '').trim(); if (x) out.push(x); });
+  out.push(w.trim());
+  return out.filter(function(v, i, a){ return v && a.indexOf(v) === i; }).sort(function(a, b){ return b.length - a.length; });
+}
 function getShortMeaning(es, hideWord) {
   var t = es.replace(/^Traducción:\s*/i,'').replace(/^Ejemplo:[^|]+\|\s*/i,'');
   t = t.split('|')[0].replace(/\[stated\]/g,'').trim();
   // Strip collocations/examples sections that could contain the English word
   t = t.replace(/\s*(Colocación|No confundir con|Antónimo|Contrario|También|Plural|Negativo|Formal):\s*.*/i, '');
   if (hideWord) {
-    var esc = hideWord.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-    // Remove the word when it appears inside quotes
-    t = t.replace(new RegExp("['\u2018\u2019\u201c\u201d][^'\u2018\u2019\u201c\u201d]*"+esc+"[^'\u2018\u2019\u201c\u201d]*['\u2018\u2019\u201c\u201d]",'gi'),'');
-    // Remove it standalone too
-    t = t.replace(new RegExp('\\b'+esc+'\\b','gi'),'').trim();
+    wordVariants(hideWord).forEach(function(v) {
+      var esc = v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      // Remove the word when it appears inside quotes
+      t = t.replace(new RegExp("['\u2018\u2019\u201c\u201d][^'\u2018\u2019\u201c\u201d]*"+esc+"[^'\u2018\u2019\u201c\u201d]*['\u2018\u2019\u201c\u201d]",'gi'),'___');
+      // Replace it standalone too
+      t = t.replace(new RegExp('(^|[^A-Za-z\u00C0-\u017F])'+esc+'(?![A-Za-z\u00C0-\u017F])','gi'),'$1___');
+    });
+    t = t.replace(/^(\s*___\s*[;,:\u2014\-]\s*)+/, '').trim();
   }
   t = t.trim().replace(/[,;\s\u2014\-]+$/, '');
   if (t.length > 95) t = t.substring(0,95) + '…';
+  if (hideWord && (!t || t === '___')) return 'Sin pista de significado (revisa la definición en inglés)';
   return t || es.substring(0,60);
 }
 function getEnDef(en) {
@@ -5162,13 +5175,13 @@ function renderTrainerEx(tid) {
     }).join('');
     wrap.innerHTML = progressHTML
       + '<div class="trainer-q-label">¿Cuál es la palabra en inglés?</div>'
-      + '<div class="trainer-q-meaning">' + getShortMeaning(ex.es) + '</div>'
+      + '<div class="trainer-q-meaning">' + getShortMeaning(ex.es, ex.word) + '</div>'
       + '<div class="trainer-opts">' + optsHTML + '</div>'
       + '<div id="trainer_fb_' + tid + '"></div>';
   } else {
     wrap.innerHTML = progressHTML
       + '<div class="trainer-q-label">Escribe la palabra en inglés:</div>'
-      + '<div class="trainer-q-meaning">' + getShortMeaning(ex.es) + '</div>'
+      + '<div class="trainer-q-meaning">' + getShortMeaning(ex.es, ex.word) + '</div>'
       + '<div class="trainer-write-wrap">'
       + '<input class="trainer-write-input" id="twrite_'+tid+'" type="text" placeholder="Escribe la palabra…" onkeydown="if(event.key===\'Enter\')checkWrite(\''+tid+'\')"/>'
       + '<button class="trainer-check-btn" id="tchkbtn_'+tid+'" onclick="checkWrite(\''+tid+'\')">Comprobar</button>'
