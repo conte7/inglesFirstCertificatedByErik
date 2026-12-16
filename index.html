@@ -5158,7 +5158,7 @@ function toggleTrainer(tid) {
   }
 }
 
-function startTrainer(tid, mode) {
+function startTrainer(tid, mode, onlyWords) {
   var t = TOPICS.find(function(x){ return x.id === tid; }) || TOPICS2.find(function(x){ return x.id === tid; });
   var g = t.glossary;
   ['w2m','m2w','write'].forEach(function(m) {
@@ -5182,8 +5182,8 @@ function startTrainer(tid, mode) {
     } else {
       return { mode:'write', word: item.word, en: item.en, es: item.es, es_example: item.es_example||'' };
     }
-  }).sort(function(){ return Math.random()-.5; });
-  trainerData[tid] = { exs: exs, idx: 0, correct: 0, answered: 0, mode: mode };
+  }).filter(function(ex){ return !onlyWords || onlyWords.indexOf(ex.word) >= 0; }).sort(function(){ return Math.random()-.5; });
+  trainerData[tid] = { exs: exs, idx: 0, correct: 0, answered: 0, mode: mode, wrongWords: [], isRetry: !!onlyWords };
   renderTrainerEx(tid);
 }
 
@@ -5234,7 +5234,7 @@ function pickTrainer(tid, chosen) {
     if (btn) { btn.disabled = true; btn.classList.toggle('correct', i === ex.answer); btn.classList.toggle('wrong', i !== ex.answer && i === chosen); }
   }
   var correct = chosen === ex.answer;
-  if (correct) d.correct++;
+  if (correct) d.correct++; else d.wrongWords.push(ex.word);
   d.answered++;
   var fb = document.getElementById('trainer_fb_' + tid);
   fb.className = 'trainer-fb ' + (correct ? 'ok' : 'err');
@@ -5267,7 +5267,7 @@ function checkWrite(tid) {
   var variants = wordVariants(ex.word).map(norm);
   val = norm(val);
   var correct = variants.some(function(target){ return val === target || (target.startsWith(val) && val.length >= target.length - 2 && val.length > 0); });
-  if (correct) d.correct++;
+  if (correct) d.correct++; else d.wrongWords.push(ex.word);
   d.answered++;
   var fb = document.getElementById('trainer_fb_' + tid);
   fb.className = 'trainer-fb ' + (correct ? 'ok' : 'err');
@@ -5292,15 +5292,27 @@ function nextTrainer(tid) {
   renderTrainerEx(tid);
 }
 
+function retryTrainer(tid, onlyWrong) {
+  var d = trainerData[tid];
+  startTrainer(tid, d.mode, onlyWrong ? d.wrongWords.slice() : null);
+}
+
 function finishTrainer(tid) {
   var d = trainerData[tid];
   var pct = Math.round(d.correct / d.exs.length * 100);
   var emoji = pct >= 80 ? '🎉' : pct >= 50 ? '👍' : '📚';
+  var nW = d.wrongWords.length;
+  var wrongBtn = nW > 0
+    ? '<button class="trainer-retry" style="background:#b45309" onclick="retryTrainer(\'' + tid + '\',true)">🔁 Repetir solo los errores (' + nW + ')</button>'
+    : '<button class="trainer-retry" style="background:#94a3b8;cursor:default" disabled>🔁 Repetir solo los errores (0 — ¡ninguno!)</button>';
   document.getElementById('trainer_ex_' + tid).innerHTML =
     '<div class="trainer-score">'
     + '<div class="trainer-score-num">' + d.correct + ' / ' + d.exs.length + '</div>'
-    + '<div class="trainer-score-label">' + emoji + ' ' + pct + '% correcto</div>'
-    + '<button class="trainer-retry" onclick="startTrainer(\''+tid+'\',\''+d.mode+'\')">Repetir este modo</button>'
+    + '<div class="trainer-score-label">' + emoji + ' ' + pct + '% correcto' + (d.isRetry ? ' · ronda de errores' : '') + '</div>'
+    + '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:12px">'
+    + wrongBtn
+    + '<button class="trainer-retry" onclick="startTrainer(\'' + tid + '\',\'' + d.mode + '\')">🔄 Repetir todas</button>'
+    + '</div>'
     + '</div>';
 }
 
