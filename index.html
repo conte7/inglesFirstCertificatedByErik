@@ -5046,13 +5046,25 @@ function fcMove(tid, dir) {
 // ── Vocabulary Trainer ──
 var trainerData = {};
 
+function cleanPos(w) {
+  return w.replace(/\s*\((?:v|n|adj|adv)\.?(?:\s*\/\s*(?:v|n|adj|adv)\.?)*\)/gi, '').replace(/\s+/g, ' ').trim();
+}
+function wordLabel(w) {
+  return cleanPos(w).split(/\s+[\u2014\u2013]\s+/).join(' / ');
+}
 function wordVariants(w) {
   var out = [];
-  var base = w.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
-  if (base) out.push(base);
-  (w.match(/\(([^)]*)\)/g) || []).forEach(function(m){ out.push(m.slice(1,-1).trim()); });
-  w.split('/').forEach(function(x){ x = x.replace(/\([^)]*\)/g, '').trim(); if (x) out.push(x); });
-  out.push(w.trim());
+  cleanPos(w).split(/\s+[\u2014\u2013]\s+/).forEach(function(part) {
+    var base = part.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+    if (base) out.push(base);
+    (part.match(/\(([^)]*)\)/g) || []).forEach(function(m) {
+      var inner = m.slice(1,-1).trim();
+      if (inner.indexOf(' ') >= 0) out.push(inner);
+      if (base && inner) out.push(base + ' ' + inner);
+    });
+    part.split('/').forEach(function(x) { x = x.replace(/\([^)]*\)/g, '').trim(); if (x) out.push(x); });
+    out.push(part.trim());
+  });
   return out.filter(function(v, i, a){ return v && a.indexOf(v) === i; }).sort(function(a, b){ return b.length - a.length; });
 }
 function getShortMeaning(es, hideWord) {
@@ -5141,7 +5153,7 @@ function startTrainer(tid, mode) {
     } else if (mode === 'm2w') {
       var opts = [item].concat(wrong).sort(function(){ return Math.random()-.5; });
       return { mode:'m2w', word: item.word, en: item.en, es: item.es, es_example: item.es_example||'',
-        options: opts.map(function(o){ return o.word; }),
+        options: opts.map(function(o){ return wordLabel(o.word); }),
         answer: opts.findIndex(function(o){ return o.word === item.word; }) };
     } else {
       return { mode:'write', word: item.word, en: item.en, es: item.es, es_example: item.es_example||'' };
@@ -5180,7 +5192,7 @@ function renderTrainerEx(tid) {
       + '<div id="trainer_fb_' + tid + '"></div>';
   } else {
     wrap.innerHTML = progressHTML
-      + '<div class="trainer-q-label">Escribe la palabra en inglés:</div>'
+      + '<div class="trainer-q-label">Escribe la palabra en inglés:' + (wordVariants(ex.word).length > 1 ? ' <small style="font-weight:400;color:var(--muted)">(vale la palabra sola o la expresión completa)</small>' : '') + '</div>'
       + '<div class="trainer-q-meaning">' + getShortMeaning(ex.es, ex.word) + '</div>'
       + '<div class="trainer-write-wrap">'
       + '<input class="trainer-write-input" id="twrite_'+tid+'" type="text" placeholder="Escribe la palabra…" onkeydown="if(event.key===\'Enter\')checkWrite(\''+tid+'\')"/>'
@@ -5210,7 +5222,7 @@ function pickTrainer(tid, chosen) {
   if (correct) {
     fb.innerHTML = '✓ <strong>¡Correcto!</strong> ' + def + exampleHtml + transHtml;
   } else {
-    var wrongLabel = ex.mode === 'w2m' ? getShortMeaning(ex.es) : ex.word;
+    var wrongLabel = ex.mode === 'w2m' ? getShortMeaning(ex.es) : wordLabel(ex.word);
     fb.innerHTML = '✗ La respuesta correcta es: <strong>' + wrongLabel + '</strong><br>' + def + exampleHtml + transHtml;
   }
   var nextBtn = d.idx + 1 < d.exs.length
@@ -5228,11 +5240,7 @@ function checkWrite(tid) {
   input.disabled = true; btn.disabled = true;
   var val = input.value.trim().toLowerCase();
   var norm = function(s){ return s.toLowerCase().replace(/\s+/g,' ').trim(); };
-  var variants = [norm(ex.word)];
-  var noPar = norm(ex.word.replace(/\([^)]*\)/g,''));
-  if (noPar) variants.push(noPar);
-  (ex.word.match(/\(([^)]*)\)/g) || []).forEach(function(m){ variants.push(norm(m.slice(1,-1))); });
-  ex.word.split('/').forEach(function(p){ var q = norm(p.replace(/\([^)]*\)/g,'')); if (q) variants.push(q); });
+  var variants = wordVariants(ex.word).map(norm);
   val = norm(val);
   var correct = variants.some(function(target){ return val === target || (target.startsWith(val) && val.length >= target.length - 2 && val.length > 0); });
   if (correct) d.correct++;
@@ -5247,7 +5255,7 @@ function checkWrite(tid) {
   if (correct) {
     fb.innerHTML = '✓ <strong>¡Correcto!</strong> ' + def2 + exHtml2 + transHtml2;
   } else {
-    fb.innerHTML = '✗ La palabra es: <strong>' + ex.word + '</strong><br>' + def2 + exHtml2 + transHtml2;
+    fb.innerHTML = '✗ La palabra es: <strong>' + wordLabel(ex.word) + '</strong><br>' + def2 + exHtml2 + transHtml2;
   }
   var nextBtn2 = d.idx + 1 < d.exs.length
     ? '<button class="trainer-next" onclick="nextTrainer(\''+tid+'\')">Siguiente →</button>'
